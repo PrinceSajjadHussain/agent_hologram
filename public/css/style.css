@@ -1,0 +1,233 @@
+:root {
+  --void: #050507;
+  --void-2: #0a0c12;
+  --ink: #f4f3ef;
+  --ink-dim: color-mix(in oklab, var(--ink) 62%, transparent);
+  --ink-faint: color-mix(in oklab, var(--ink) 38%, transparent);
+
+  --cyan: #6ea8ff;
+  --cyan-bright: #a9ccff;
+  --cyan-glow: color-mix(in oklab, var(--cyan) 55%, transparent);
+  --listening: #39e0c8;
+  --thinking: #b98bff;
+  --error: #ff6a45;
+
+  --glass: color-mix(in oklab, white 5%, transparent);
+  --line: color-mix(in oklab, white 13%, transparent);
+  --line-strong: color-mix(in oklab, white 26%, transparent);
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); font-family: var(--font-body); height: 100%; overflow: hidden; }
+
+.h-grain {
+  position: fixed; inset: -50%; z-index: 90; pointer-events: none; opacity: 0.03;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  animation: grain 0.8s steps(3) infinite;
+}
+@keyframes grain { 0%{transform:translate(0,0);} 33%{transform:translate(-3%,2%);} 66%{transform:translate(2%,-3%);} 100%{transform:translate(0,0);} }
+
+.h-root {
+  height: 100vh; display: flex; flex-direction: column;
+  background:
+    radial-gradient(900px 600px at 50% 15%, color-mix(in oklab, var(--cyan) 10%, transparent), transparent 60%),
+    radial-gradient(1000px 500px at 50% 100%, color-mix(in oklab, var(--cyan) 7%, transparent), transparent 60%),
+    var(--void);
+}
+
+.h-eyebrow { font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ink-faint); }
+
+.h-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.3rem clamp(1.25rem, 3vw, 2.5rem);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.h-brand { display: flex; align-items: center; gap: 0.7rem; }
+.h-brand-mark {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: radial-gradient(circle at 35% 30%, var(--cyan-bright), var(--cyan) 60%, transparent 100%);
+  box-shadow: 0 0 12px var(--cyan-glow);
+}
+.h-brand-text { font-family: var(--font-display); font-weight: 500; letter-spacing: 0.32em; font-size: 0.8rem; }
+
+.h-model-pill {
+  display: flex; align-items: center; gap: 0.55rem;
+  padding: 0.4rem 0.9rem; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--glass);
+  font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-dim);
+}
+.h-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--ink-faint); transition: background 0.4s var(--ease), box-shadow 0.4s var(--ease); }
+.h-model-pill.is-ready .h-dot { background: var(--listening); box-shadow: 0 0 8px var(--listening); }
+.h-model-pill.is-error .h-dot { background: var(--error); box-shadow: 0 0 8px var(--error); }
+
+/* ---------------- page area behind the floating widget ---------------- */
+.h-main {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 1rem; min-height: 0;
+}
+.h-empty-hint {
+  max-width: 30rem; text-align: center; margin: 0;
+  font-family: var(--font-mono); font-size: 0.72rem; line-height: 1.7;
+  color: var(--ink-faint); letter-spacing: 0.02em;
+}
+
+/* ---------------- floating draggable widget ---------------- */
+.h-float {
+  position: fixed;
+  right: 24px; bottom: 24px;
+  width: 240px;
+  z-index: 80;
+  display: flex; flex-direction: column;
+  border-radius: 18px;
+  overflow: visible;
+  border: 1px solid var(--line);
+  background: var(--void-2);
+  box-shadow: 0 12px 40px color-mix(in oklab, black 55%, transparent);
+  user-select: none;
+}
+
+.h-drag-handle {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  cursor: grab;
+  border-bottom: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  background: color-mix(in oklab, white 4%, transparent);
+}
+.h-drag-handle:active { cursor: grabbing; }
+.h-drag-dots { font-size: 0.7rem; color: var(--ink-faint); letter-spacing: -1px; }
+.h-drag-label { font-family: var(--font-display); font-size: 0.62rem; letter-spacing: 0.24em; color: var(--ink-dim); flex: 1; }
+
+.h-state-chip {
+  display: flex; align-items: center; gap: 0.4rem;
+  padding: 0.24rem 0.6rem; border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in oklab, black 40%, transparent);
+  font-family: var(--font-mono); font-size: 0.56rem; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ink-dim);
+  transition: color 0.4s var(--ease);
+}
+.h-float[data-state="listening"] .h-state-chip { color: var(--listening); }
+.h-float[data-state="thinking"] .h-state-chip { color: var(--thinking); }
+.h-float[data-state="speaking"] .h-state-chip { color: var(--cyan-bright); }
+.h-float[data-state="error"] .h-state-chip { color: var(--error); }
+
+.h-stage-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 5; /* tall enough to show head-to-legs at a small size */
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--cyan) 8%, transparent), var(--void-2) 70%);
+  cursor: grab; /* drag inside the canvas orbits the avatar in 3D */
+}
+.h-stage-wrap:active { cursor: grabbing; }
+.h-stage { position: absolute; inset: 0; }
+.h-stage canvas { width: 100% !important; height: 100% !important; display: block; touch-action: none; }
+
+.h-scanlines {
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, color-mix(in oklab, var(--cyan) 4%, transparent) 4px);
+  mix-blend-mode: screen;
+  opacity: 0.5;
+}
+.h-vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 50px 16px color-mix(in oklab, black 70%, transparent);
+}
+
+.h-pedestal-glow {
+  position: absolute; left: 50%; bottom: -6%; transform: translateX(-50%);
+  width: 70%; height: 24%;
+  background: radial-gradient(ellipse at center, var(--cyan-glow), transparent 70%);
+  filter: blur(8px);
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.5s var(--ease), background 0.5s var(--ease);
+}
+.h-float[data-state="listening"] .h-pedestal-glow { background: radial-gradient(ellipse at center, color-mix(in oklab, var(--listening) 60%, transparent), transparent 70%); opacity: 0.85; }
+.h-float[data-state="thinking"] .h-pedestal-glow { background: radial-gradient(ellipse at center, color-mix(in oklab, var(--thinking) 60%, transparent), transparent 70%); opacity: 0.85; }
+.h-float[data-state="speaking"] .h-pedestal-glow { opacity: 0.95; }
+
+.h-caption {
+  position: absolute; left: 8px; right: 8px; bottom: 8px;
+  padding: 0.5rem 0.65rem; border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, black 65%, transparent);
+  backdrop-filter: blur(12px);
+  max-height: 40%;
+  overflow-y: auto;
+  pointer-events: none; /* let drag/orbit gestures pass through to the canvas */
+}
+.h-caption-text { margin: 0.2rem 0 0; font-size: 0.72rem; line-height: 1.4; color: var(--ink); }
+.h-caption .h-eyebrow { font-size: 0.56rem; }
+
+/* ---------------- controls ---------------- */
+.h-controls { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.6rem 0.5rem 0.8rem; }
+.h-mic-btn {
+  position: relative;
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--glass);
+  color: var(--ink);
+  display: grid; place-items: center;
+  cursor: pointer;
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease), transform 0.2s var(--ease);
+}
+.h-mic-btn:hover { background: color-mix(in oklab, white 10%, transparent); }
+.h-mic-btn:active { transform: scale(0.96); }
+.h-mic-btn.is-listening { border-color: var(--listening); color: var(--listening); }
+.h-mic-btn.is-listening .h-mic-ring { border-color: var(--listening); animation: mic-pulse 1.4s ease-out infinite; }
+.h-mic-btn.is-thinking { border-color: var(--thinking); color: var(--thinking); }
+.h-mic-btn.is-speaking { border-color: var(--cyan-bright); color: var(--cyan-bright); }
+.h-mic-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.h-mic-ring {
+  position: absolute; inset: -6px; border-radius: 50%;
+  border: 1px solid transparent;
+}
+@keyframes mic-pulse {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.h-mic-hint { font-family: var(--font-mono); font-size: 0.58rem; letter-spacing: 0.08em; color: var(--ink-faint); margin: 0; }
+
+.h-resize-handle {
+  position: absolute; right: 2px; bottom: 2px;
+  width: 16px; height: 16px;
+  cursor: nwse-resize;
+  background:
+    linear-gradient(135deg, transparent 0 40%, var(--line-strong) 40% 46%, transparent 46% 60%, var(--line-strong) 60% 66%, transparent 66%);
+  opacity: 0.7;
+}
+
+.h-footer {
+  display: flex; justify-content: space-between;
+  padding: 0.8rem clamp(1.25rem, 3vw, 2.5rem);
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono); font-size: 0.64rem; color: var(--ink-faint);
+  flex-shrink: 0;
+}
+
+.h-toast {
+  position: fixed; left: 50%; bottom: 3vh; z-index: 95;
+  transform: translate(-50%, 140%);
+  padding: 0.85rem 1.3rem; border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in oklab, black 70%, transparent);
+  backdrop-filter: blur(16px);
+  transition: transform 0.6s var(--ease);
+  max-width: min(560px, 90vw);
+}
+.h-toast.is-open { transform: translate(-50%, 0); }
+.h-toast p { margin: 0; font-size: 0.82rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .h-grain, .h-mic-ring { animation: none !important; }
+}
