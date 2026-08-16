@@ -176,18 +176,93 @@ async function createRealAvatar(container) {
     applyViseme(name, 0.55 + Math.random() * 0.4);
   }
 
+  /**
+   * The STT-language toggle (EN/Urdu) only controls what the *mic* listens
+   * for — the reply text itself can be Urdu script regardless (Gemini
+   * replies in whatever script fits the conversation). If we blindly speak
+   * with lang="en-US" against Urdu-script text, most TTS engines just
+   * produce no audio at all rather than mispronouncing it, which is why
+   * "API replies but the avatar doesn't talk" was happening. Fix: detect
+   * the actual script of the text being spoken and pick voice/lang from
+   * that, with a fallback chain that always lands on *some* voice so we
+   * never end up in total silence.
+   */
+  const URDU_ARABIC_SCRIPT_RE = /[\u0600-\u06FF]/;
+
+  function resolveSpeechLang(text, requestedLang) {
+    if (URDU_ARABIC_SCRIPT_RE.test(text)) return "ur-PK";
+    return requestedLang || "en-US";
+  }
+
   function pickVoice(lang) {
     const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
     if (lang && lang.startsWith("ur")) {
-      // Real Urdu (ur-PK) voices are rare in browsers; Hindi (hi-IN) is the
-      // closest widely-available fallback since it's phonetically close.
+      // Real ur-PK voices are rare in browsers; Hindi (hi-IN) and Arabic
+      // are the closest widely-available fallbacks phonetically.
       return (
         voices.find((v) => /^ur/i.test(v.lang)) ||
         voices.find((v) => /^hi/i.test(v.lang)) ||
-        voices.find((v) => /en-US|en-GB/.test(v.lang) && /Natural|Google|Neural/i.test(v.name))
+        voices.find((v) => /^ar/i.test(v.lang)) ||
+        voices.find((v) => v.default) ||
+        voices[0]
       );
     }
-    return voices.find((v) => /en-US|en-GB/.test(v.lang) && /Natural|Google|Neural/i.test(v.name));
+    return (
+      voices.find((v) => /en-US|en-GB/.test(v.lang) && /Natural|Google|Neural/i.test(v.name)) ||
+      voices.find((v) => /^en/i.test(v.lang)) ||
+      voices.find((v) => v.default) ||
+      voices[0]
+    );
+  }
+
+  /**
+   * ---- Hand gestures + mood ----
+   * TalkingHead ships named hand gestures (handup, index, ok, thumbup,
+   * thumbdown, side, shrug) via head.playGesture(name, seconds, mirror,
+   * transitionMs), and an overall mood (neutral/happy/angry/sad/fear/
+   * disgust/love/sleep) via head.setMood(name) that shapes idle/talking
+   * animation intensity and expression. Both are driven here from a light
+   * heuristic read of the reply text, then reset to neutral once done.
+   */
+  const canGesture = typeof head.playGesture === "function";
+  const canMood = typeof head.setMood === "function";
+  const GESTURES = ["handup", "index", "ok", "thumbup", "side", "shrug"];
+
+  function detectMood(text) {
+    if (/[!]|great|awesome|zabardast|khushi|amazing|love it|excited|😄|😊|😁/i.test(text)) return "happy";
+    if (/sorry|unfortunately|sad|afsos|dukh|😢|😞/i.test(text)) return "sad";
+    if (/\?/.test(text)) return "neutral";
+    return "neutral";
+  }
+
+  function pickGesture(text) {
+    if (/\?/.test(text)) return "shrug";
+    if (/[!]/.test(text) || /great|awesome|yes|zaroor|zabardast/i.test(text)) return "thumbup";
+    if (/\b(one|first|point|ye|yeh|this)\b/i.test(text)) return "index";
+    return GESTURES[Math.floor(Math.random() * GESTURES.length)];
+  }
+
+  function animateForSpeech(text, approxDurationSec) {
+    try {
+      if (canMood) head.setMood(detectMood(text));
+    } catch {}
+    try {
+      if (canGesture) {
+        const gesture = pickGesture(text);
+        const dur = Math.min(4.5, Math.max(1.6, approxDurationSec * 0.6));
+        head.playGesture(gesture, dur, Math.random() < 0.5, 300);
+      }
+    } catch {}
+  }
+
+  function resetAnimationState() {
+    try {
+      if (canMood) head.setMood("neutral");
+    } catch {}
+    try {
+      if (canGesture && typeof head.stopGesture === "function") head.stopGesture(400);
+    } catch {}
   }
 
   function speak(text, { rate = 1.02, lang = "en-US" } = {}) {
@@ -196,16 +271,21 @@ async function createRealAvatar(container) {
       window.speechSynthesis.cancel();
       clearInterval(mouthTimer);
 
+      const effectiveLang = resolveSpeechLang(text, lang);
       const utter = new SpeechSynthesisUtterance(text);
       utter.rate = rate;
       utter.pitch = 1.0;
-      utter.lang = lang;
-      const preferred = pickVoice(lang);
+      utter.lang = effectiveLang;
+      const preferred = pickVoice(effectiveLang);
       if (preferred) utter.voice = preferred;
+
+      const words = text.split(/\s+/).filter(Boolean).length;
+      animateForSpeech(text, Math.max(1.2, words / 2.6));
 
       const finish = () => {
         clearInterval(mouthTimer);
         releaseViseme();
+        resetAnimationState();
         resolve();
       };
 
@@ -232,6 +312,7 @@ async function createRealAvatar(container) {
     window.speechSynthesis.cancel();
     clearInterval(mouthTimer);
     releaseViseme();
+    resetAnimationState();
     try {
       head.stopSpeaking();
     } catch {}
@@ -248,18 +329,28 @@ async function createRealAvatar(container) {
 function wrapProceduralAvatar(container) {
   const avatar = createProceduralAvatar(container);
 
+  const URDU_ARABIC_SCRIPT_RE = /[\u0600-\u06FF]/;
+
   function speak(text, { rate = 1.02, lang = "en-US" } = {}) {
     return new Promise((resolve) => {
       window.speechSynthesis.cancel();
+      const effectiveLang = URDU_ARABIC_SCRIPT_RE.test(text) ? "ur-PK" : lang || "en-US";
       const utter = new SpeechSynthesisUtterance(text);
       utter.rate = rate;
       utter.pitch = 1.0;
-      utter.lang = lang;
+      utter.lang = effectiveLang;
       const voices = window.speechSynthesis.getVoices();
       const preferred =
-        lang && lang.startsWith("ur")
-          ? voices.find((v) => /^ur/i.test(v.lang)) || voices.find((v) => /^hi/i.test(v.lang))
-          : voices.find((v) => /en-US|en-GB/.test(v.lang) && /Natural|Google|Neural/i.test(v.name));
+        effectiveLang.startsWith("ur")
+          ? voices.find((v) => /^ur/i.test(v.lang)) ||
+            voices.find((v) => /^hi/i.test(v.lang)) ||
+            voices.find((v) => /^ar/i.test(v.lang)) ||
+            voices.find((v) => v.default) ||
+            voices[0]
+          : voices.find((v) => /en-US|en-GB/.test(v.lang) && /Natural|Google|Neural/i.test(v.name)) ||
+            voices.find((v) => /^en/i.test(v.lang)) ||
+            voices.find((v) => v.default) ||
+            voices[0];
       if (preferred) utter.voice = preferred;
 
       utter.onboundary = (event) => {
