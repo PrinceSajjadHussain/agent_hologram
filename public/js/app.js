@@ -20,14 +20,24 @@ import { createAvatar } from "/js/avatar.js";
   const langToggle = $("langToggle");
   const micHint = $("micHint");
   const modelPill = $("modelPill");
-  const modelPillText = $("modelPillText");
-  const footerModel = $("footerModel");
+  const footerAvatarMode = $("footerAvatarMode");
   const toast = $("toast");
   const toastText = $("toastText");
 
-  const footerAvatarMode = $("footerAvatarMode");
+  const historyInput = $("historyInput");
+  const historySend = $("historySend");
+  const historyMicBtn = $("historyMicBtn");
   const sessionId = "sess_" + Math.random().toString(36).slice(2);
   let avatar = null;
+
+  const GREETINGS = [
+    "Hi there, happy to see you — how can I help you today?",
+    "Hey, good to have you here. What's on your mind?",
+    "Hi! I'm here and listening — what would you like to talk about?",
+    "Hello there. What can I do for you today?",
+  ];
+  const AUTO_GREET_KEY = "hologram_auto_greeted_v1";
+
   let avatarReady = createAvatar(stage).then((a) => {
     avatar = a;
     footerAvatarMode.textContent =
@@ -55,7 +65,8 @@ import { createAvatar } from "/js/avatar.js";
     stateChipText.textContent = label || text;
 
     micBtn.classList.remove("is-listening", "is-thinking", "is-speaking");
-    if (state === "listening") micBtn.classList.add("is-listening");
+    historyMicBtn.classList.remove("is-listening");
+    if (state === "listening") { micBtn.classList.add("is-listening"); historyMicBtn.classList.add("is-listening"); }
     if (state === "thinking") micBtn.classList.add("is-thinking");
     if (state === "speaking") micBtn.classList.add("is-speaking");
 
@@ -95,6 +106,7 @@ import { createAvatar } from "/js/avatar.js";
         who.className = "h-history-who";
         who.textContent = turn.role === "user" ? "You" : "Agent";
         const body = document.createElement("span");
+        body.className = "h-history-body";
         body.textContent = turn.text;
         bubble.append(who, body);
         row.appendChild(bubble);
@@ -189,16 +201,14 @@ import { createAvatar } from "/js/avatar.js";
       const data = await res.json();
       if (data.ready) {
         modelPill.classList.add("is-ready");
-        modelPillText.textContent = data.model;
-        footerModel.textContent = `model: ${data.model}`;
         micBtn.disabled = false;
       } else {
         modelPill.classList.add("is-error");
-        modelPillText.textContent = "no model available";
+        showToast("No model is currently available on the server.");
       }
     } catch {
       modelPill.classList.add("is-error");
-      modelPillText.textContent = "server unreachable";
+      showToast("Couldn't reach the server.");
     }
   }
   checkStatus();
@@ -250,13 +260,8 @@ import { createAvatar } from "/js/avatar.js";
 
   applyLangUI();
 
-  micBtn.addEventListener("click", () => {
-    if (!recognition) return;
-    if (isListening) {
-      recognition.stop();
-      return;
-    }
-    // stop any ongoing TTS before capturing new input
+  function startListening() {
+    if (!recognition || isListening) return;
     if (avatar) {
       avatar.resumeAudio(); // unlock AudioContext on this real user gesture
       avatar.stopSpeaking();
@@ -268,7 +273,48 @@ import { createAvatar } from "/js/avatar.js";
     } catch {
       // recognition can throw if start() is called twice in a row too fast; ignore
     }
+  }
+
+  function toggleMic() {
+    if (!recognition) return;
+    if (isListening) {
+      recognition.stop();
+      return;
+    }
+    startListening();
+  }
+
+  micBtn.addEventListener("click", toggleMic);
+  historyMicBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleMic();
   });
+
+  // -------------------- text input (chat drawer) --------------------
+  function sendTextMessage() {
+    const text = historyInput.value.trim();
+    if (!text) return;
+    historyInput.value = "";
+    if (avatar) {
+      avatar.resumeAudio();
+      avatar.stopSpeaking();
+    } else {
+      window.speechSynthesis.cancel();
+    }
+    handleUserMessage(text);
+  }
+
+  historySend.addEventListener("click", (e) => {
+    e.stopPropagation();
+    sendTextMessage();
+  });
+  historyInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendTextMessage();
+    }
+  });
+  historyInput.addEventListener("click", (e) => e.stopPropagation());
 
   // -------------------- chat + TTS --------------------
   async function handleUserMessage(message) {
@@ -314,6 +360,35 @@ import { createAvatar } from "/js/avatar.js";
 
   // Some browsers load voices asynchronously; warm the list.
   window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+
+  // -------------------- auto-greet + auto-listen on first load --------------------
+  // Browsers block audio/mic that isn't tied to a real user gesture, so this
+  // can silently fail on strict autoplay policies (notably mobile Safari) —
+  // in that case the app still works fine once the person taps the mic
+  // themselves, this is just a nice-to-have opener.
+  let hasAutoGreeted = false;
+  async function autoGreetAndListen() {
+    if (hasAutoGreeted) return;
+    hasAutoGreeted = true;
+    try {
+      await avatarReady;
+      const greeting = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
+      await speak(greeting);
+      startListening();
+    } catch (err) {
+      console.warn("[hologram] auto-greet skipped:", err);
+    }
+  }
+
+  // Wait for the server to confirm a model is actually available before
+  // greeting, otherwise a real chat turn right after would just fail.
+  (async function waitForReadyThenGreet() {
+    for (let i = 0; i < 20; i++) {
+      if (modelPill.classList.contains("is-ready")) return autoGreetAndListen();
+      if (modelPill.classList.contains("is-error")) return; // no model — stay silent, mic still usable manually
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  })();
 
   // -------------------- draggable + resizable floating widget --------------------
   const dragHandle = $("dragHandle");

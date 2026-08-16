@@ -16,11 +16,11 @@ import { createAvatar as createProceduralAvatar } from "/js/avatar-procedural.js
 const AVATAR_CANDIDATES = [
   {
     url: "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@main/avatars/brunette.glb",
-    body: "T",
+    body: "F",
   },
   {
     url: "https://models.readyplayer.me/64bfa15f0e72c63d7c3934a6.glb?morphTargets=ARKit,Oculus+Visemes,mouthOpen,mouthSmile,eyesClosed,eyesLookUp,eyesLookDown&textureSizeLimit=1024&textureFormat=png",
-    body: "T",
+    body: "F",
   },
 ];
 
@@ -36,7 +36,7 @@ async function createRealAvatar(container) {
     ttsEndpoint: null, // we never call built-in TTS — we drive it ourselves
     lipsyncModules: ["en"],
     lipsyncLang: "en",
-    cameraView: "full", // head-to-legs, full body visible
+    cameraView: "mid", // waist-up — face is legible enough to actually see lip-sync
     cameraRotateEnable: true, // drag inside the canvas to orbit in 3D
     cameraPanEnable: false,
     cameraZoomEnable: true,
@@ -243,26 +243,39 @@ async function createRealAvatar(container) {
     return GESTURES[Math.floor(Math.random() * GESTURES.length)];
   }
 
+  if (!canGesture) {
+    console.warn("[hologram] this TalkingHead build has no playGesture() — gestures disabled");
+  }
+
   function animateForSpeech(text, approxDurationSec) {
     try {
       if (canMood) head.setMood(detectMood(text));
-    } catch {}
+    } catch (err) {
+      console.warn("[hologram] setMood failed:", err);
+    }
     try {
       if (canGesture) {
         const gesture = pickGesture(text);
         const dur = Math.min(4.5, Math.max(1.6, approxDurationSec * 0.6));
+        // name, dur(seconds), mirror(right hand), transition ms — per TalkingHead API
         head.playGesture(gesture, dur, Math.random() < 0.5, 300);
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[hologram] playGesture failed:", err);
+    }
   }
 
   function resetAnimationState() {
     try {
       if (canMood) head.setMood("neutral");
-    } catch {}
+    } catch (err) {
+      console.warn("[hologram] setMood(neutral) failed:", err);
+    }
     try {
       if (canGesture && typeof head.stopGesture === "function") head.stopGesture(400);
-    } catch {}
+    } catch (err) {
+      console.warn("[hologram] stopGesture failed:", err);
+    }
   }
 
   function speak(text, { rate = 1.02, lang = "en-US" } = {}) {

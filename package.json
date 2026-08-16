@@ -1,7 +1,7 @@
 {
-  "name": "hologram",
+  "name": "aera",
   "version": "1.0.0",
-  "description": "Hologram - face-to-face 3D voice agent powered by Gemini",
+  "description": "Aera - face-to-face 3D voice agent powered by Gemini",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
