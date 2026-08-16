@@ -9,10 +9,15 @@ import { createAvatar } from "/js/avatar.js";
   const stateChip = $("stateChip");
   const stateChipIcon = $("stateChipIcon");
   const stateChipText = $("stateChipText");
-  const caption = $("caption");
-  const captionLabel = $("captionLabel");
-  const captionText = $("captionText");
+  const historyBtn = $("historyBtn");
+  const historyBadge = $("historyBadge");
+  const historyPanel = $("historyPanel");
+  const historyClose = $("historyClose");
+  const historyClear = $("historyClear");
+  const historyList = $("historyList");
+  const historyEmpty = $("historyEmpty");
   const micBtn = $("micBtn");
+  const langToggle = $("langToggle");
   const micHint = $("micHint");
   const modelPill = $("modelPill");
   const modelPillText = $("modelPillText");
@@ -60,10 +65,115 @@ import { createAvatar } from "/js/avatar.js";
     }
   }
 
-  function setCaption(label, text) {
-    captionLabel.textContent = label;
-    captionText.textContent = text;
+  // -------------------- chat history (persisted transcript log) --------------------
+  const HISTORY_KEY = "hologram_chat_history_v1";
+  let chatHistory = [];
+  try {
+    chatHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+  } catch {
+    chatHistory = [];
   }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(chatHistory.slice(-200)));
+    } catch {}
+  }
+
+  function renderHistory() {
+    historyList.querySelectorAll(".h-history-turn").forEach((el) => el.remove());
+    if (!chatHistory.length) {
+      historyEmpty.hidden = false;
+    } else {
+      historyEmpty.hidden = true;
+      for (const turn of chatHistory) {
+        const row = document.createElement("div");
+        row.className = "h-history-turn";
+        const bubble = document.createElement("div");
+        bubble.className = `h-history-msg is-${turn.role}`;
+        const who = document.createElement("span");
+        who.className = "h-history-who";
+        who.textContent = turn.role === "user" ? "You" : "Agent";
+        const body = document.createElement("span");
+        body.textContent = turn.text;
+        bubble.append(who, body);
+        row.appendChild(bubble);
+        historyList.appendChild(row);
+      }
+    }
+    historyList.scrollTop = historyList.scrollHeight;
+    if (chatHistory.length) {
+      historyBadge.hidden = false;
+      historyBadge.textContent = chatHistory.length > 99 ? "99+" : String(chatHistory.length);
+    } else {
+      historyBadge.hidden = true;
+    }
+  }
+
+  function logTurn(role, text) {
+    if (!text) return;
+    chatHistory.push({ role, text, ts: Date.now() });
+    saveHistory();
+    renderHistory();
+  }
+
+  function toggleHistory(force) {
+    const open = typeof force === "boolean" ? force : !historyPanel.classList.contains("is-open");
+    historyPanel.classList.toggle("is-open", open);
+    historyBtn.classList.toggle("is-active", open);
+  }
+
+  historyBtn.addEventListener("click", (e) => {
+    e.stopPropagation(); // don't trigger the drag handle
+    toggleHistory();
+  });
+  historyClose.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleHistory(false);
+  });
+  historyClear.addEventListener("click", (e) => {
+    e.stopPropagation();
+    chatHistory = [];
+    saveHistory();
+    renderHistory();
+  });
+  document.addEventListener("click", (e) => {
+    if (!historyPanel.classList.contains("is-open")) return;
+    if (historyPanel.contains(e.target) || historyBtn.contains(e.target)) return;
+    toggleHistory(false);
+  });
+
+  renderHistory();
+
+  // -------------------- language (EN / اردو) --------------------
+  // Roman Urdu (Urdu written in Latin letters) isn't a real recognized
+  // speech-recognition locale — browsers only understand actual Urdu
+  // (ur-PK) or Hindi (hi-IN) audio, or English (en-US) audio. This toggle
+  // switches what the mic listens for and what accent the reply is read
+  // back in; Gemini itself already understands/replies in Roman Urdu text
+  // regardless of this setting since that's just normal language handling
+  // for an LLM, not a speech-engine concern.
+  const LANG_KEY = "hologram_lang_v1";
+  let sttLang = localStorage.getItem(LANG_KEY) || "en-US";
+
+  function applyLangUI() {
+    langToggle.textContent = sttLang === "en-US" ? "EN" : "اردو";
+    langToggle.classList.toggle("is-active", sttLang !== "en-US");
+    langToggle.title = sttLang === "en-US" ? "Switch to Urdu (ur-PK)" : "Switch to English (en-US)";
+    if (recognition) recognition.lang = sttLang;
+  }
+
+  langToggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    sttLang = sttLang === "en-US" ? "ur-PK" : "en-US";
+    localStorage.setItem(LANG_KEY, sttLang);
+    applyLangUI();
+    showToast(
+      sttLang === "en-US"
+        ? "Listening in English."
+        : "Listening in Urdu — accuracy depends on your browser's Urdu speech support (Chrome/Edge on desktop work best)."
+    );
+  });
 
   function showToast(msg, ms = 4200) {
     toastText.textContent = msg;
@@ -100,23 +210,21 @@ import { createAvatar } from "/js/avatar.js";
 
   if (!SpeechRecognition) {
     micBtn.disabled = true;
-    setCaption("UNSUPPORTED", "Your browser doesn't support the Web Speech API. Try Chrome or Edge.");
+    showToast("Your browser doesn't support the Web Speech API. Try Chrome or Edge.");
   } else {
     recognition = new SpeechRecognition();
-    recognition.lang = "en-US";
+    recognition.lang = sttLang;
     recognition.interimResults = true;
     recognition.continuous = false;
 
     recognition.onstart = () => {
       isListening = true;
       setState("listening");
-      setCaption("LISTENING", "…");
     };
 
     recognition.onresult = (event) => {
       let transcript = "";
       for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
-      setCaption("LISTENING", transcript);
       if (event.results[event.results.length - 1].isFinal) {
         handleUserMessage(transcript.trim());
       }
@@ -126,10 +234,9 @@ import { createAvatar } from "/js/avatar.js";
       isListening = false;
       setState("idle");
       if (event.error === "no-speech") {
-        setCaption("SAY HELLO", "Didn't catch that — tap the mic and try again.");
+        showToast("Didn't catch that — tap the mic and try again.");
       } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         showToast("Microphone access was denied. Check your browser's site permissions.");
-        setCaption("MIC BLOCKED", "Microphone access is blocked for this page.");
       } else {
         showToast(`Speech recognition error: ${event.error}`);
       }
@@ -140,6 +247,8 @@ import { createAvatar } from "/js/avatar.js";
       if (stageWrap.dataset.state === "listening") setState("idle");
     };
   }
+
+  applyLangUI();
 
   micBtn.addEventListener("click", () => {
     if (!recognition) return;
@@ -168,7 +277,7 @@ import { createAvatar } from "/js/avatar.js";
       return;
     }
     setState("thinking");
-    setCaption("YOU SAID", message);
+    logTurn("user", message);
 
     try {
       const res = await fetch("/api/chat", {
@@ -180,7 +289,6 @@ import { createAvatar } from "/js/avatar.js";
 
       if (!res.ok) {
         setState("error");
-        setCaption("ERROR", data.error || "Something went wrong.");
         showToast(`Chat failed: ${data.error || "unknown error"}`);
         setTimeout(() => setState("idle"), 1800);
         return;
@@ -189,7 +297,6 @@ import { createAvatar } from "/js/avatar.js";
       await speak(data.reply);
     } catch (err) {
       setState("error");
-      setCaption("ERROR", err.message);
       showToast(`Request failed: ${err.message}`);
       setTimeout(() => setState("idle"), 1800);
     }
@@ -197,13 +304,12 @@ import { createAvatar } from "/js/avatar.js";
 
   async function speak(text) {
     setState("speaking");
-    setCaption("REPLYING", text);
+    logTurn("agent", text);
 
     if (!avatar) await avatarReady;
-    await avatar.speak(text);
+    await avatar.speak(text, { lang: sttLang });
 
     setState("idle");
-    setCaption("SAY HELLO", "Tap the mic and start talking.");
   }
 
   // Some browsers load voices asynchronously; warm the list.
@@ -237,7 +343,8 @@ import { createAvatar } from "/js/avatar.js";
   let dragOffsetY = 0;
 
   dragHandle.addEventListener("pointerdown", (e) => {
-    // Ignore drags started on the state chip so it stays purely informational.
+    // Ignore drags started on the history button/state chip so they stay clickable.
+    if (e.target.closest("#historyBtn")) return;
     pinToLeftTop();
     const rect = floatWidget.getBoundingClientRect();
     dragOffsetX = e.clientX - rect.left;

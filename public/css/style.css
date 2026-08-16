@@ -67,6 +67,12 @@ html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); 
 .h-model-pill.is-ready .h-dot { background: var(--listening); box-shadow: 0 0 8px var(--listening); }
 .h-model-pill.is-error .h-dot { background: var(--error); box-shadow: 0 0 8px var(--error); }
 
+.h-lang-toggle.is-active {
+  color: var(--cyan-bright) !important;
+  border-color: color-mix(in oklab, var(--cyan) 45%, transparent) !important;
+  background: color-mix(in oklab, var(--cyan) 14%, transparent) !important;
+}
+
 /* ---------------- page area behind the floating widget ---------------- */
 .h-main {
   flex: 1; display: flex; align-items: center; justify-content: center;
@@ -88,10 +94,29 @@ html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); 
   border-radius: 18px;
   overflow: visible;
   border: 1px solid var(--line);
-  background: var(--void-2);
-  box-shadow: 0 12px 40px color-mix(in oklab, black 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, white 3%, var(--void-2)), var(--void-2));
+  box-shadow: 0 20px 60px color-mix(in oklab, black 60%, transparent), 0 0 0 1px color-mix(in oklab, var(--cyan) 8%, transparent);
   user-select: none;
+  transition: box-shadow 0.4s var(--ease);
 }
+.h-float::before {
+  content: "";
+  position: absolute; inset: -1px;
+  border-radius: 19px;
+  padding: 1px;
+  background: conic-gradient(from 180deg, color-mix(in oklab, var(--cyan) 55%, transparent), transparent 25%, transparent 75%, color-mix(in oklab, var(--cyan) 55%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.5;
+  pointer-events: none;
+  animation: h-border-spin 6s linear infinite;
+}
+.h-float[data-state="listening"] { box-shadow: 0 20px 60px color-mix(in oklab, black 60%, transparent), 0 0 24px color-mix(in oklab, var(--listening) 35%, transparent); }
+.h-float[data-state="thinking"] { box-shadow: 0 20px 60px color-mix(in oklab, black 60%, transparent), 0 0 24px color-mix(in oklab, var(--thinking) 35%, transparent); }
+.h-float[data-state="speaking"] { box-shadow: 0 20px 60px color-mix(in oklab, black 60%, transparent), 0 0 24px color-mix(in oklab, var(--cyan) 40%, transparent); }
+@keyframes h-border-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .h-float::before { animation: none; } }
 
 .h-drag-handle {
   display: flex; align-items: center; gap: 0.5rem;
@@ -124,23 +149,12 @@ html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); 
   width: 100%;
   aspect-ratio: 3 / 5; /* tall enough to show head-to-legs at a small size */
   overflow: hidden;
-  background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--cyan) 8%, transparent), var(--void-2) 70%);
+  background: transparent; /* avatar only — no backdrop behind the model */
   cursor: grab; /* drag inside the canvas orbits the avatar in 3D */
 }
 .h-stage-wrap:active { cursor: grabbing; }
-.h-stage { position: absolute; inset: 0; }
-.h-stage canvas { width: 100% !important; height: 100% !important; display: block; touch-action: none; }
-
-.h-scanlines {
-  position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(0deg, transparent, transparent 3px, color-mix(in oklab, var(--cyan) 4%, transparent) 4px);
-  mix-blend-mode: screen;
-  opacity: 0.5;
-}
-.h-vignette {
-  position: absolute; inset: 0; pointer-events: none;
-  box-shadow: inset 0 0 50px 16px color-mix(in oklab, black 70%, transparent);
-}
+.h-stage { position: absolute; inset: 0; background: transparent; }
+.h-stage canvas { width: 100% !important; height: 100% !important; display: block; touch-action: none; background: transparent !important; }
 
 .h-pedestal-glow {
   position: absolute; left: 50%; bottom: -6%; transform: translateX(-50%);
@@ -155,18 +169,81 @@ html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); 
 .h-float[data-state="thinking"] .h-pedestal-glow { background: radial-gradient(ellipse at center, color-mix(in oklab, var(--thinking) 60%, transparent), transparent 70%); opacity: 0.85; }
 .h-float[data-state="speaking"] .h-pedestal-glow { opacity: 0.95; }
 
-.h-caption {
-  position: absolute; left: 8px; right: 8px; bottom: 8px;
-  padding: 0.5rem 0.65rem; border-radius: 10px;
-  border: 1px solid var(--line);
-  background: color-mix(in oklab, black 65%, transparent);
-  backdrop-filter: blur(12px);
-  max-height: 40%;
-  overflow-y: auto;
-  pointer-events: none; /* let drag/orbit gestures pass through to the canvas */
+/* ---------------- chat history ---------------- */
+.h-history-btn {
+  position: relative;
+  display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: pointer;
+  transition: color 0.2s var(--ease), border-color 0.2s var(--ease), background 0.2s var(--ease);
 }
-.h-caption-text { margin: 0.2rem 0 0; font-size: 0.72rem; line-height: 1.4; color: var(--ink); }
-.h-caption .h-eyebrow { font-size: 0.56rem; }
+.h-history-btn:hover { color: var(--cyan-bright); background: color-mix(in oklab, white 8%, transparent); border-color: var(--line); }
+.h-history-btn.is-active { color: var(--cyan-bright); border-color: var(--line-strong); }
+.h-history-badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px;
+  background: var(--cyan); color: #051018;
+  font-family: var(--font-mono); font-size: 0.5rem; font-weight: 600;
+  display: grid; place-items: center; line-height: 1;
+}
+
+.h-history-panel {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 8px);
+  max-height: 340px;
+  display: flex; flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in oklab, black 78%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px color-mix(in oklab, black 55%, transparent);
+  opacity: 0; visibility: hidden; transform: translateY(6px);
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease), visibility 0.22s;
+  z-index: 10;
+}
+.h-history-panel.is-open { opacity: 1; visibility: visible; transform: translateY(0); }
+
+.h-history-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.h-history-close {
+  border: none; background: transparent; color: var(--ink-faint);
+  font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.3rem; line-height: 1;
+}
+.h-history-close:hover { color: var(--ink); }
+
+.h-history-list {
+  overflow-y: auto; padding: 0.7rem 0.8rem; display: flex; flex-direction: column; gap: 0.6rem;
+  min-height: 60px;
+}
+.h-history-empty { margin: 0.5rem 0; font-size: 0.7rem; color: var(--ink-faint); text-align: center; }
+
+.h-history-turn { display: flex; flex-direction: column; gap: 0.35rem; }
+.h-history-msg {
+  max-width: 92%; padding: 0.45rem 0.6rem; border-radius: 10px;
+  font-size: 0.72rem; line-height: 1.4; word-break: break-word;
+}
+.h-history-msg .h-history-who {
+  display: block; font-family: var(--font-mono); font-size: 0.55rem;
+  letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 0.15rem;
+  opacity: 0.7;
+}
+.h-history-msg.is-user { align-self: flex-end; background: color-mix(in oklab, var(--cyan) 22%, transparent); border: 1px solid color-mix(in oklab, var(--cyan) 40%, transparent); }
+.h-history-msg.is-agent { align-self: flex-start; background: color-mix(in oklab, white 8%, transparent); border: 1px solid var(--line); }
+
+.h-history-clear {
+  flex-shrink: 0; margin: 0.5rem 0.8rem 0.7rem;
+  padding: 0.35rem 0.6rem; border-radius: 8px;
+  border: 1px solid var(--line); background: transparent; color: var(--ink-faint);
+  font-family: var(--font-mono); font-size: 0.6rem; letter-spacing: 0.06em; cursor: pointer;
+  align-self: flex-start;
+}
+.h-history-clear:hover { color: var(--ink); border-color: var(--line-strong); }
 
 /* ---------------- controls ---------------- */
 .h-controls { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.6rem 0.5rem 0.8rem; }
@@ -178,15 +255,16 @@ html, body { margin: 0; padding: 0; background: var(--void); color: var(--ink); 
   color: var(--ink);
   display: grid; place-items: center;
   cursor: pointer;
-  transition: background 0.3s var(--ease), border-color 0.3s var(--ease), transform 0.2s var(--ease);
+  box-shadow: 0 4px 18px color-mix(in oklab, black 35%, transparent);
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease), transform 0.2s var(--ease), box-shadow 0.3s var(--ease);
 }
-.h-mic-btn:hover { background: color-mix(in oklab, white 10%, transparent); }
+.h-mic-btn:hover { background: color-mix(in oklab, white 10%, transparent); transform: scale(1.05); }
 .h-mic-btn:active { transform: scale(0.96); }
-.h-mic-btn.is-listening { border-color: var(--listening); color: var(--listening); }
+.h-mic-btn.is-listening { border-color: var(--listening); color: var(--listening); box-shadow: 0 0 0 6px color-mix(in oklab, var(--listening) 12%, transparent), 0 4px 18px color-mix(in oklab, black 35%, transparent); }
 .h-mic-btn.is-listening .h-mic-ring { border-color: var(--listening); animation: mic-pulse 1.4s ease-out infinite; }
-.h-mic-btn.is-thinking { border-color: var(--thinking); color: var(--thinking); }
-.h-mic-btn.is-speaking { border-color: var(--cyan-bright); color: var(--cyan-bright); }
-.h-mic-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.h-mic-btn.is-thinking { border-color: var(--thinking); color: var(--thinking); box-shadow: 0 0 0 6px color-mix(in oklab, var(--thinking) 12%, transparent), 0 4px 18px color-mix(in oklab, black 35%, transparent); }
+.h-mic-btn.is-speaking { border-color: var(--cyan-bright); color: var(--cyan-bright); box-shadow: 0 0 0 6px color-mix(in oklab, var(--cyan) 14%, transparent), 0 4px 18px color-mix(in oklab, black 35%, transparent); }
+.h-mic-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
 .h-mic-ring {
   position: absolute; inset: -6px; border-radius: 50%;
